@@ -2,14 +2,50 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar — pre-token protocols ranked by implied value</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token Radar — pre-token protocol radar</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
+<script src="../data.js"></script>
+<script src="app.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#board">Skip to the board</a>
-<main id="board" tabindex="-1" aria-busy="true"></main>
-<script src="../data.js"></script>
-<script src="app.js"></script>
+<header>
+<h1>Token Radar <span id="ver"></span></h1>
+<p id="meta"></p>
+<nav id="tabs"><button data-tab="board" class="on">Pre-token board</button><button data-tab="live">Live token</button></nav>
+</header>
+<section id="tools">
+<input id="q" type="search" placeholder="Search name or slug — Ctrl+K">
+<select id="cat"><option value="">All categories</option></select>
+<select id="chain"><option value="">All chains</option></select>
+<select id="minTvl"><option value="0">Any TVL</option><option value="50000000">TVL ≥ $50M</option><option value="100000000">TVL ≥ $100M</option><option value="1000000000">TVL ≥ $1B</option><option value="5000000000">TVL ≥ $5B</option></select>
+<label class="chk"><input id="wl" type="checkbox"> Watchlist only</label>
+<button id="sbBtn" type="button">Model sandbox</button>
+<button id="csvBtn" type="button">Export CSV</button>
+<button id="cmpBtn" type="button" disabled>Compare (0)</button>
+</section>
+<section id="sandbox" hidden>
+<h2>Model sandbox <span>recomputes implied value in-page with the radar-2 formula — board.json is unchanged</span> <button id="sbReset" type="button">Reset to factory</button></h2>
+<div id="sliders"></div>
+<p id="sbNote"></p>
+</section>
+<main>
+<table id="board"><thead><tr><th data-sort="rank">#</th><th></th><th data-sort="name">Protocol</th><th data-sort="cat">Category</th><th>Chains</th><th data-sort="tvl">TVL</th><th data-sort="chg">7d</th><th data-sort="age">Age</th><th data-sort="imp">Implied value</th><th>Factors</th><th title="Compare">Cmp</th></tr></thead><tbody id="rows"></tbody></table>
+<table id="live" hidden><thead><tr><th>#</th><th>Protocol</th><th>Category</th><th>Chains</th><th>TVL</th><th>7d</th><th>Market cap</th></tr></thead><tbody id="liveRows"></tbody></table>
+<p id="count"></p>
+</main>
+<aside id="drawer" hidden>
+<div class="dhead"><h2 id="dTitle"></h2><button id="dClose" type="button" aria-label="Close">×</button></div>
+<div class="dtabs"><button data-dtab="ov" class="on">Overview</button><button data-dtab="model">Model factors</button><button data-dtab="farm">Farm plan</button></div>
+<div id="dBody"></div>
+</aside>
+<div id="cmpModal" hidden><div class="mbox"><div class="dhead"><h2>Compare protocols</h2><button id="cmpClose" type="button" aria-label="Close">×</button></div><div id="cmpBody"></div></div></div>
+<div id="palette" hidden><div class="pbox"><input id="palInput" type="search" placeholder="Type a protocol name or slug, Enter to open…"><ul id="palList"></ul><p>↑↓ to move · Enter to open · Esc to close</p></div></div>
+<footer>
+<p id="formula"></p>
+<p>Every row “records no token” — the snapshot carries no market cap, CoinGecko id or symbol for it. That is the record, not proof a token never existed. Wrapped, staked, bridged and restaking products of tokens that already trade are excluded from the board, as are exchanges and versioned pools.</p>
+<p id="src"></p>
+</footer>
 </body>
 </html>
