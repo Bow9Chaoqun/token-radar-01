@@ -51,6 +51,17 @@ for (const f of readdirSync(dashDir)) if (/https?:\/\//.test(readFileSync(join(d
 ok('no http(s) in dashboard files', httpHits.length === 0, httpHits.join(','));
 
 const vendor = await import(join(kit, 'starter/vendor/makefun-board.ts'));
+const dashJs = readFileSync(join(dashDir, 'app.js'), 'utf8');
+const dashHtml = readFileSync(join(dashDir, 'index.html'), 'utf8');
+ok('sandbox sliders present (4 weights)', ["k: 'scale'", "k: 'ratio'", "k: 'hl'", "k: 'per'"].every((s) => dashJs.includes(s)) && dashJs.includes('data-sb='));
+ok('sandbox recompute uses radar-2 formula', dashJs.includes('recompute') && dashJs.includes('Math.sqrt') && dashJs.includes('growth_unknown_multiplier'));
+ok('compare modal present', dashJs.includes('renderCompare') && dashHtml.includes('cmpBtn'));
+ok('pin-to-top present (hash state)', dashJs.includes('data-pin') && dashJs.includes('pins='));
+ok('command palette present (Ctrl+K)', dashJs.includes('palOpen') && dashJs.includes("key.toLowerCase() === 'k'"));
+ok('CSV export present', dashJs.includes('token-radar-board.csv') && dashHtml.includes('csvBtn'));
+ok('detail drawer has 3 tabs', dashHtml.includes('data-dtab="ov"') && dashHtml.includes('data-dtab="model"') && dashHtml.includes('data-dtab="farm"'));
+ok('live-token tab present', dashHtml.includes('data-tab="live"') && dashJs.includes('renderLive'));
+ok('watchlist filter present', dashHtml.includes('id="wl"') && dashJs.includes('watchlist=1'));
 const rebuiltDossier = vendor.buildDossier(outDir, { text_max_bytes: 65536, screenshots: { max: 4, max_bytes: 524288 }, dashboard: { max_files: 400, max_bytes: 4194304 } });
 const mine = readFileSync(join(outDir, 'dossier.json'));
 ok('dossier.json byte-matches buildDossier', Buffer.compare(Buffer.from(rebuiltDossier), mine) === 0, `${mine.length} bytes`);

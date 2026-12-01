@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/token-radar-01/Bow9Chaoqun/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/Bow9Chaoqun/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-A radar for token launches: every rankable pre-token protocol in the sealed DefiLlama snapshot, ranked by what its launch would be worth under the radar-2 model, with a six-step farm plan per protocol and a dark, sortable, filterable dashboard.
+A radar for token launches: every rankable pre-token protocol in the sealed DefiLlama snapshot, scored for what its launch would be worth under the radar-2 model, each with a six-step farm plan, shown on a dark, sortable, filterable dashboard.
 
 The model is a pure function of the snapshot's own figures — no protocol name is ever special-cased:
 
@@ -13,7 +13,7 @@ The model is a pure function of the snapshot's own figures — no protocol name 
 - **Maturity**: a premium for the years a protocol has run with no token, rising from 0.85 to a 1.25 plateau; unknown age is neutral at 1.00.
 - **Breadth**: +2% per chain, capped at +10%.
 
-The board ranks all 197 rankable pre-token protocols (the 40-protocol watchlist is the floor, never the ceiling). Wrapped, staked and bridged products of tokens that already trade are excluded, as are exchanges and versioned pools — they are not token launches. Live-token protocols are set aside in their own tab with their market caps shown, never ranked beside the pre-token ones.
+The board covers all 197 rankable pre-token protocols (the 40-protocol watchlist is the floor, never the ceiling). Wrapped, staked and bridged products of tokens that already trade are excluded, as are exchanges and versioned pools — they are not token launches. Live-token protocols are set aside in their own tab with their market caps shown, never ranked beside the pre-token ones.
 
 ## Running the entry
 
