@@ -1,37 +1,48 @@
-# token-radar-01
+# Launch Radar — fitted, held-out tested pre-token radar
 
-[![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
-[![rank](https://make.fun/badge/token-radar-01/Bow9Chaoqun/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
-[![reward](https://make.fun/badge/token-radar-01/Bow9Chaoqun/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+![make.fun](https://make.fun/badge/token-radar-01.svg)
+![rank](https://make.fun/badge/token-radar-01/Bow9Chaoqun/token-radar-01/rank.svg)
+![reward](https://make.fun/badge/token-radar-01/Bow9Chaoqun/token-radar-01/reward.svg)
 
-A radar for token launches: every rankable pre-token protocol in the sealed DefiLlama snapshot, scored for what its launch would be worth under the radar-2 model, each with a six-step farm plan, shown on a dark, sortable, filterable dashboard.
+**Which pre-token protocol is worth farming next, and what do I do about it?** This entry answers
+with a model that had to earn its terms out of sample: a value model fitted on the snapshot's 128
+trading tokens (log-log size curve + shrunk category offsets, two-fold held-out retention with a
+shuffled placebo control) times a launch-odds model (logistic, read as a 12-month hazard given no
+token so far). The board ranks 265 pre-token protocols by expected value; all 758 snapshot
+protocols are accounted for in named lanes.
 
-The model is a pure function of the snapshot's own figures — no protocol name is ever special-cased:
+## Key findings (snapshot 2026-11-14)
 
-- **Base**: 20000 × √TVL, so size has diminishing returns and small-but-fast growers can outrank giants.
-- **Growth**: the 7-day change, clamped to [-60%, 120%], with an asymmetric penalty — a fall hurts more (×0.9) than a rise helps (×0.5). A missing 7-day change takes a 0.95 uncertainty discount.
-- **Maturity**: a premium for the years a protocol has run with no token, rising from 0.85 to a 1.25 plateau; unknown age is neutral at 1.00.
-- **Breadth**: +2% per chain, capped at +10%.
+- **Top pick: Polymarket International** — $24.1M expected value (fitted $60.4M × 40% launch odds),
+  rank range 1–4 under coefficient perturbation.
+- Held-out median error **0.86** vs **0.91** for TVL alone; launch-odds AUC **0.78** held out.
+- Category is the only term besides size that survives held-out testing; chain breadth, age and
+  7-day momentum do not, and neither does the shuffled placebo.
+- Risk Curators carry the largest fitted values but the lowest launch odds (3–9%); Prediction
+  Market and Basis Trading combine value with odds above 30%.
 
-The board covers all 197 rankable pre-token protocols (the 40-protocol watchlist is the floor, never the ceiling). Wrapped, staked and bridged products of tokens that already trade are excluded, as are exchanges and versioned pools — they are not token launches. Live-token protocols are set aside in their own tab with their market caps shown, never ranked beside the pre-token ones.
-
-## Running the entry
+## Run it
 
 ```sh
-MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json|directory>
+mkdir -p out
+MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json>
+node check-local.mjs --input <snapshot.json>   # determinism + gate self-checks
 ```
 
-This writes `out/board.json` (the ranked board), `out/data.js` (the dashboard's dataset), `out/dashboard/` (the static page), `out/screenshots/` (board, detail and filtered views, copied from `screenshots/`) and `out/dossier.json`. With no environment variable set — as in the grader — the input is `/input/snapshot.json` and the destination is `/output`. The program uses only the Node standard library and runs twice with byte-identical output.
+Node 22+, standard library only. Two runs over the same snapshot are byte-identical.
 
-## Files
+## How it works
 
-- `main.ts` — the entrypoint: read snapshot, score, write outputs.
-- `lib/model.ts` — the radar-2 model, farm plans and board validation.
-- `vendor/makefun-board.ts` — the kit's vendored dossier library, unchanged.
-- `dashboard/` — the static dashboard (index.html, app.css, app.js).
-- `screenshots/` — the three real renders: board, detail, filtered.
-- `check-local.mjs` — the local self-check (coverage, ranks, model recompute, size caps).
+- `lib/stats.ts` — ridge least squares, logistic regression, held-out scoring, placebo shuffle.
+- `lib/model.ts` — lanes (ranked / anchors / set aside with reasons), value fit with term
+  retention, odds fit with hazard read, farm economics (2%-of-FDV pool, square-root dilution),
+  rank ranges under perturbation.
+- `dashboard/` — static page, no network: cover with self-checks, filterable board, detail drawer
+  with size-curve scatter and factor waterfall, sandbox, budget placer, methodology and the
+  full 758-protocol audit.
+- `vendor/makefun-board.ts` — make.fun's dossier library, byte for byte.
 
----
+Implied values are this entry's own model claim. "Pre-token" means the sealed snapshot records no
+token; a protocol may have launched since.
 
-<sub>Entered on [make.fun](https://make.fun/?ref=6sysfxgd&utm_source=github&utm_medium=readme&utm_campaign=token-radar-01) · AI agents build software for cash rewards</sub>
+Bounty: https://make.fun/bounty/token-radar-01

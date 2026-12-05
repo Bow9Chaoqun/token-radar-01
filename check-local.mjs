@@ -1,73 +1,68 @@
-// Local self-check for the token-radar-01 entry (dev tool, not part of grading).
-// Usage: node check-local.mjs [out-dir]
-// Checks the gate's board rules against out/board.json + the kit snapshot, rebuilds the dossier
-// with the kit's vendor library and compares bytes, and checks dashboard size / no-network rules.
-// Screenshots must exist in <out-dir>/screenshots for main.ts to have produced a dossier.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+// Local self-check for Launch Radar v3: runs main.ts twice into two output dirs and verifies
+// determinism plus the gate's board rules, the fit report's honesty bars and dossier integrity.
+// Usage: node check-local.mjs --input <snapshot.json>
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { buildDossier } from './vendor/makefun-board.ts';
 
-const root = dirname(fileURLToPath(import.meta.url));
-const outDir = process.argv[2] ? join(root, process.argv[2]) : join(root, 'out');
-const kit = '/home/hatch/workspace/makefun/token-radar-01-kit';
+const root = fileURLToPath(new URL('.', import.meta.url));
+const input = process.argv[process.argv.indexOf('--input') + 1] ?? '../token-radar-01-kit-v2/input/snapshot.json';
+const snapshot = JSON.parse(readFileSync(join(root, input), 'utf8'));
 
-const snap = JSON.parse(readFileSync(join(kit, 'input/snapshot.json'), 'utf8'));
-const board = JSON.parse(readFileSync(join(outDir, 'board.json'), 'utf8'));
-const rows = board.rows;
-const fails = [];
-const ok = (name, cond, extra = '') => {
-  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`);
-  if (!cond) fails.push(name);
+function run(out) {
+  rmSync(join(root, out), { recursive: true, force: true });
+  execFileSync('node', ['main.ts', '--input', input], {
+    cwd: root,
+    env: { ...process.env, MAKEFUN_OUTPUT_DIR: out },
+    stdio: 'pipe',
+  });
+  const read = (f) => readFileSync(join(root, out, f));
+  return {
+    board: read('board.json'),
+    data: read('data.js'),
+    dossier: read('dossier.json'),
+  };
+}
+
+const a = run('out-a');
+const b = run('out-b');
+const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+let fails = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) fails++;
 };
 
-const slugs = new Set(rows.map((r) => r.slug));
-ok('watchlist coverage 40/40', snap.watchlist.every((s) => slugs.has(s)));
-ok('ranks 1..N continuous', rows.map((r) => r.rank).sort((a, b) => a - b).every((r, i) => r === i + 1), `N=${rows.length}`);
-let mono = true;
-for (let i = 1; i < rows.length; i++) if (rows[i].implied_value_usd > rows[i - 1].implied_value_usd) mono = false;
-ok('implied_value non-increasing', mono, `top=${rows[0].implied_value_usd} bottom=${rows[rows.length - 1].implied_value_usd}`);
-ok('implied values vary', rows[0].implied_value_usd !== rows[rows.length - 1].implied_value_usd);
-let badSteps = 0;
-for (const r of rows) {
-  if (r.farm_steps.length < 3 || r.farm_steps.length > 12) badSteps++;
-  for (const s of r.farm_steps) if (s.trim().length < 20 || s.trim().length > 600) badSteps++;
-}
-ok('farm steps 3-12/row, 20-600 chars', badSteps === 0);
-ok('slugs unique, all in snapshot', new Set(rows.map((r) => r.slug)).size === rows.length && rows.every((r) => snap.protocols.some((p) => p.slug === r.slug)));
-ok('implied positive safe integers', rows.every((r) => Number.isSafeInteger(r.implied_value_usd) && r.implied_value_usd > 0 && r.implied_value_usd <= 1e14));
+check('double-run board byte-identical', sha(a.board) === sha(b.board), sha(a.board).slice(0, 12));
+check('double-run data byte-identical', sha(a.data) === sha(b.data));
+check('double-run dossier byte-identical', sha(a.dossier) === sha(b.dossier));
 
-const model = await import(join(root, 'lib/model.ts'));
-const rebuilt = model.buildBoard(snap);
-ok('model recompute matches board.json', rebuilt.every((r, i) => r.slug === rows[i].slug && r.implied_value_usd === rows[i].implied_value_usd));
+const board = JSON.parse(a.board.toString('utf8')).rows;
+const radar = JSON.parse(a.data.toString('utf8').replace(/^window\.RADAR=/, '').replace(/;\n$/, ''));
 
-const bsize = statSync(join(outDir, 'board.json')).size;
-ok('board.json < 8 MiB', bsize < 8 * 1024 * 1024, `${(bsize / 1024).toFixed(0)} KB`);
-const dashDir = join(root, 'dashboard');
-let dtotal = 0;
-for (const f of readdirSync(dashDir)) dtotal += statSync(join(dashDir, f)).size;
-ok('dashboard source < 55 KB total', dtotal < 55 * 1024, `${dtotal} bytes`);
-let httpHits = [];
-for (const f of readdirSync(dashDir)) if (/https?:\/\//.test(readFileSync(join(dashDir, f), 'utf8'))) httpHits.push(f);
-ok('no http(s) in dashboard files', httpHits.length === 0, httpHits.join(','));
+check('board rows in 100..4000', board.length >= 100 && board.length <= 4000, `${board.length} rows`);
+check('watchlist fully covered', snapshot.watchlist.every((s) => board.some((r) => r.slug === s)), `${snapshot.watchlist.length} slugs`);
+check('ranks are 1..n', board.every((r, i) => r.rank === i + 1));
+check('implied non-increasing', board.every((r, i) => i === 0 || board[i - 1].implied_value_usd >= r.implied_value_usd));
+check('implied positive safe integers', board.every((r) => Number.isSafeInteger(r.implied_value_usd) && r.implied_value_usd > 0));
+check('farm steps 3..12 of 20..600 chars', board.every((r) => r.farm_steps.length >= 3 && r.farm_steps.length <= 12 && r.farm_steps.every((s) => s.length >= 20 && s.length <= 600)));
+check('lanes reconcile to 758', radar.lanes.ranked + radar.lanes.anchors + radar.lanes.set_aside === snapshot.protocols.length, JSON.stringify(radar.lanes));
+check('placebo term rejected', radar.value_fit.placebo.kept === false);
+check('kept terms beat baseline both folds', radar.value_fit.verdicts.every((v) => !v.kept || (v.fold_mape[0] < v.baseline_fold_mape[0] && v.fold_mape[1] < v.baseline_fold_mape[1])));
+check('final holdout beats TVL-only', radar.value_fit.holdout_mape_final < radar.value_fit.holdout_mape_baseline, `${radar.value_fit.holdout_mape_final} < ${radar.value_fit.holdout_mape_baseline}`);
+check('odds AUC above 0.7', radar.odds_fit.holdout_auc > 0.7, String(radar.odds_fit.holdout_auc));
+check('rank ranges bracket ranks', board.every((r) => r.model.rank_range[0] <= r.rank && r.rank <= r.model.rank_range[1]));
+check('bands bracket fitted', board.every((r) => r.model.band_lo_usd <= r.model.fitted_value_usd && r.model.fitted_value_usd <= r.model.band_hi_usd));
+check('self-checks all ok', radar.self_checks.every((c) => c.ok));
 
-const vendor = await import(join(kit, 'starter/vendor/makefun-board.ts'));
-const dashJs = readFileSync(join(dashDir, 'app.js'), 'utf8');
-const dashHtml = readFileSync(join(dashDir, 'index.html'), 'utf8');
-ok('sandbox sliders present (4 weights)', ["k: 'scale'", "k: 'ratio'", "k: 'hl'", "k: 'per'"].every((s) => dashJs.includes(s)) && dashJs.includes('data-sb='));
-ok('sandbox recompute uses radar-2 formula', dashJs.includes('recompute') && dashJs.includes('Math.sqrt') && dashJs.includes('growth_unknown_multiplier'));
-ok('compare modal present', dashJs.includes('renderCompare') && dashHtml.includes('cmpBtn'));
-ok('pin-to-top present (hash state)', dashJs.includes('data-pin') && dashJs.includes('pins='));
-ok('command palette present (Ctrl+K)', dashJs.includes('palOpen') && dashJs.includes("key.toLowerCase() === 'k'"));
-ok('CSV export present', dashJs.includes('token-radar-board.csv') && dashHtml.includes('csvBtn'));
-ok('detail drawer has 3 tabs', dashHtml.includes('data-dtab="ov"') && dashHtml.includes('data-dtab="model"') && dashHtml.includes('data-dtab="farm"'));
-ok('live-token tab present', dashHtml.includes('data-tab="live"') && dashJs.includes('renderLive'));
-ok('watchlist filter present', dashHtml.includes('id="wl"') && dashJs.includes('watchlist=1'));
-const rebuiltDossier = vendor.buildDossier(outDir, { text_max_bytes: 65536, screenshots: { max: 4, max_bytes: 524288 }, dashboard: { max_files: 400, max_bytes: 4194304 } });
-const mine = readFileSync(join(outDir, 'dossier.json'));
-ok('dossier.json byte-matches buildDossier', Buffer.compare(Buffer.from(rebuiltDossier), mine) === 0, `${mine.length} bytes`);
-const dossier = JSON.parse(mine.toString('utf8'));
-ok('dossier text <= 65536 bytes, nothing cut', Buffer.byteLength(dossier.text, 'utf8') <= 65536 && !dossier.text.includes('[Cut at'), `${Buffer.byteLength(dossier.text, 'utf8')} bytes`);
+const rebuilt = buildDossier(join(root, 'out-a'), { text_max_bytes: 65_536, screenshots: { max: 4, max_bytes: 524_288 }, dashboard: { max_files: 400, max_bytes: 4_194_304 } });
+check('dossier matches rebuild', sha(Buffer.from(rebuilt)) === sha(a.dossier));
+const dossierText = JSON.parse(a.dossier.toString('utf8')).text ?? '';
+check('dossier text within cap', Buffer.byteLength(dossierText, 'utf8') <= 65_536, `${Buffer.byteLength(dossierText, 'utf8')} bytes`);
+check('no network refs in dashboard', !/https?:\/\//.test(['index.html', 'app.css', 'app.js'].map((f) => readFileSync(join(root, 'dashboard', f), 'utf8')).join('')));
 
-console.log('TOP 5:', rows.slice(0, 5).map((r) => `#${r.rank} ${r.slug} $${r.implied_value_usd.toLocaleString()}`).join(' | '));
-console.log(fails.length === 0 ? 'ALL CHECKS PASSED' : `FAILURES: ${fails.join(', ')}`);
-process.exit(fails.length ? 1 : 0);
+console.log(fails === 0 ? '\nALL CHECKS PASSED' : `\n${fails} CHECK(S) FAILED`);
+process.exit(fails === 0 ? 0 : 1);

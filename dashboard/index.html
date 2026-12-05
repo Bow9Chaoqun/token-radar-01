@@ -2,50 +2,129 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Token Radar — pre-token protocol radar</title>
-<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launch Radar — fitted, held-out tested pre-token radar</title>
 <link rel="stylesheet" href="app.css">
-<script src="../data.js"></script>
-<script src="app.js" defer></script>
 </head>
 <body>
-<header>
-<h1>Token Radar <span id="ver"></span></h1>
-<p id="meta"></p>
-<nav id="tabs"><button data-tab="board" class="on">Pre-token board</button><button data-tab="live">Live token</button></nav>
+<header class="topbar">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 12 L18.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/></svg>
+    <div>
+      <h1>Launch Radar</h1>
+      <p class="tagline">Which pre-token protocol is worth farming next — priced by a model that had to pass held-out tests.</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="open-palette" class="btn ghost" type="button">Jump to protocol <kbd>Ctrl K</kbd></button>
+    <button id="export-csv" class="btn ghost" type="button">Export CSV</button>
+  </div>
 </header>
-<section id="tools">
-<input id="q" type="search" placeholder="Search name or slug — Ctrl+K">
-<select id="cat"><option value="">All categories</option></select>
-<select id="chain"><option value="">All chains</option></select>
-<select id="minTvl"><option value="0">Any TVL</option><option value="50000000">TVL ≥ $50M</option><option value="100000000">TVL ≥ $100M</option><option value="1000000000">TVL ≥ $1B</option><option value="5000000000">TVL ≥ $5B</option></select>
-<label class="chk"><input id="wl" type="checkbox"> Watchlist only</label>
-<button id="sbBtn" type="button">Model sandbox</button>
-<button id="csvBtn" type="button">Export CSV</button>
-<button id="cmpBtn" type="button" disabled>Compare (0)</button>
+
+<section class="kpis" id="kpis" aria-label="Key figures"></section>
+<section class="integrity" id="integrity" aria-label="Self-checks"></section>
+
+<section class="panel" id="top-picks-panel">
+  <div class="panel-head">
+    <h2>Top picks by expected value</h2>
+    <p class="panel-sub">Fitted launch value × 12-month launch odds. Click a card for the full dossier.</p>
+  </div>
+  <div class="picks" id="picks"></div>
 </section>
-<section id="sandbox" hidden>
-<h2>Model sandbox <span>recomputes implied value in-page with the radar-2 formula — board.json is unchanged</span> <button id="sbReset" type="button">Reset to factory</button></h2>
-<div id="sliders"></div>
-<p id="sbNote"></p>
+
+<section class="panel" id="board-panel">
+  <div class="panel-head">
+    <h2>The board</h2>
+    <p class="panel-sub" id="board-sub"></p>
+  </div>
+  <div class="controls">
+    <input id="q" type="search" placeholder="Search name or slug…" aria-label="Search">
+    <select id="f-category" aria-label="Category"><option value="">All categories</option></select>
+    <select id="f-chain" aria-label="Chain"><option value="">All chains</option></select>
+    <label class="odds-filter">Min odds <input id="f-odds" type="range" min="0" max="60" value="0" step="5"> <span id="f-odds-v">0%</span></label>
+    <select id="f-sort" aria-label="Sort">
+      <option value="implied">Sort: expected value</option>
+      <option value="net">Sort: net $/hour</option>
+      <option value="odds">Sort: launch odds</option>
+      <option value="tvl">Sort: TVL</option>
+    </select>
+    <label class="check"><input id="f-watch" type="checkbox"> Watchlist only</label>
+    <label class="check"><input id="f-pinned" type="checkbox"> Pinned only</label>
+  </div>
+  <div class="table-wrap">
+    <table id="board">
+      <thead><tr>
+        <th class="num">#</th><th>Protocol</th><th class="num">TVL</th><th class="num">7d</th>
+        <th class="num">Fitted value</th><th class="num">Odds 12m</th><th class="num">Expected value</th>
+        <th class="num">Rank range</th><th class="num">Net $/h</th><th></th>
+      </tr></thead>
+      <tbody id="board-body"></tbody>
+    </table>
+  </div>
+  <p class="foot-note" id="board-foot"></p>
 </section>
-<main>
-<table id="board"><thead><tr><th data-sort="rank">#</th><th></th><th data-sort="name">Protocol</th><th data-sort="cat">Category</th><th>Chains</th><th data-sort="tvl">TVL</th><th data-sort="chg">7d</th><th data-sort="age">Age</th><th data-sort="imp">Implied value</th><th>Factors</th><th title="Compare">Cmp</th></tr></thead><tbody id="rows"></tbody></table>
-<table id="live" hidden><thead><tr><th>#</th><th>Protocol</th><th>Category</th><th>Chains</th><th>TVL</th><th>7d</th><th>Market cap</th></tr></thead><tbody id="liveRows"></tbody></table>
-<p id="count"></p>
-</main>
-<aside id="drawer" hidden>
-<div class="dhead"><h2 id="dTitle"></h2><button id="dClose" type="button" aria-label="Close">×</button></div>
-<div class="dtabs"><button data-dtab="ov" class="on">Overview</button><button data-dtab="model">Model factors</button><button data-dtab="farm">Farm plan</button></div>
-<div id="dBody"></div>
+
+<section class="panel" id="farm-panel">
+  <div class="panel-head">
+    <h2>Farm book — place your budget</h2>
+    <p class="panel-sub">Greedy allocation by net $/hour under your capital and time caps. EV uses the stated assumptions in Methodology.</p>
+  </div>
+  <div class="controls">
+    <label>Capital $ <input id="budget-capital" type="number" value="10000" min="0" step="500"></label>
+    <label>Hours <input id="budget-hours" type="number" value="20" min="0" step="1"></label>
+    <button id="run-budget" class="btn" type="button">Allocate</button>
+    <span id="budget-summary" class="budget-summary"></span>
+  </div>
+  <div class="table-wrap"><table id="budget-table">
+    <thead><tr><th class="num">#</th><th>Protocol</th><th class="num">Capital</th><th class="num">Cost</th><th class="num">Hours</th><th class="num">EV</th><th class="num">Net $/h</th></tr></thead>
+    <tbody id="budget-body"></tbody>
+  </table></div>
+</section>
+
+<section class="panel" id="method-panel">
+  <div class="panel-head">
+    <h2>Methodology — every term had to earn its place</h2>
+    <p class="panel-sub">Fitted on the snapshot's own trading tokens, kept only on held-out evidence. The placebo is shown, not hidden.</p>
+  </div>
+  <div id="method-body"></div>
+</section>
+
+<section class="panel" id="audit-panel">
+  <div class="panel-head">
+    <h2>Full accounting — all 758 protocols</h2>
+    <p class="panel-sub">Ranked, used as fitting anchors, or set aside with the reason named. Nothing silently dropped.</p>
+  </div>
+  <div id="audit-body"></div>
+</section>
+
+<footer class="page-foot" id="page-foot"></footer>
+
+<div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-label="Protocol detail">
+  <button class="drawer-close" id="drawer-close" type="button" aria-label="Close">×</button>
+  <div id="drawer-body"></div>
 </aside>
-<div id="cmpModal" hidden><div class="mbox"><div class="dhead"><h2>Compare protocols</h2><button id="cmpClose" type="button" aria-label="Close">×</button></div><div id="cmpBody"></div></div></div>
-<div id="palette" hidden><div class="pbox"><input id="palInput" type="search" placeholder="Type a protocol name or slug, Enter to open…"><ul id="palList"></ul><p>↑↓ to move · Enter to open · Esc to close</p></div></div>
-<footer>
-<p id="formula"></p>
-<p>Every row “records no token” — the snapshot carries no market cap, CoinGecko id or symbol for it. That is the record, not proof a token never existed. Wrapped, staked, bridged and restaking products of tokens that already trade are excluded from the board, as are exchanges and versioned pools.</p>
-<p id="src"></p>
-</footer>
+
+<div class="palette-backdrop" id="palette-backdrop" hidden>
+  <div class="palette" role="dialog" aria-label="Jump to protocol">
+    <input id="palette-q" type="search" placeholder="Type a protocol name…" aria-label="Protocol search">
+    <ul id="palette-list"></ul>
+  </div>
+</div>
+
+<div class="compare-tray" id="compare-tray" hidden>
+  <span id="compare-label"></span>
+  <button class="btn" id="compare-open" type="button">Compare</button>
+  <button class="btn ghost" id="compare-clear" type="button">Clear</button>
+</div>
+<div class="compare-backdrop" id="compare-backdrop" hidden>
+  <div class="compare-box" role="dialog" aria-label="Compare protocols">
+    <button class="drawer-close" id="compare-close" type="button" aria-label="Close">×</button>
+    <div id="compare-body"></div>
+  </div>
+</div>
+
+<script src="../data.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

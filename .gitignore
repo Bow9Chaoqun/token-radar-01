@@ -1,3 +1,4 @@
 out/
-out2/
-__pycache__/
+out-a/
+out-b/
+shoot.py
