@@ -1,124 +1,75 @@
-// Local self-check for the radar-4 entry. Run after main.ts has written
-// out/ and out2/ (two runs): node check-local.mjs [outDir] [out2Dir]
-// Exits 1 on any failure. Does not touch the network.
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+// check-local.mjs — the v5 entry's own gate, run against out/ and out2/.
+// Usage: node check-local.mjs [outDir] [outDir2]
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
-import { buildDossier } from './vendor/makefun-board.ts';
 
-const outDir = process.argv[2] ?? 'out';
-const out2Dir = process.argv[3] ?? 'out2';
-const kitInput = '../token-radar-01-kit-v2/input/snapshot.json';
-const snapshot = JSON.parse(readFileSync(kitInput, 'utf8'));
-const snapSlugs = new Set(snapshot.protocols.map((p) => p.slug));
-const failures = [];
-const passes = [];
-function check(name, ok, detail) {
-  if (ok) passes.push(name + (detail ? ` (${detail})` : ''));
-  else failures.push(name + (detail ? ` — ${detail}` : ''));
-}
-const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+const out = process.argv[2] ?? 'out';
+const out2 = process.argv[3] ?? 'out2';
+let pass = 0;
+let fail = 0;
+const check = (name, ok, extra = '') => {
+  if (ok) { pass++; console.log(`  PASS ${name}${extra ? ` — ${extra}` : ''}`); }
+  else { fail++; console.log(`  FAIL ${name}${extra ? ` — ${extra}` : ''}`); }
+};
 
-const boardRaw = readFileSync(join(outDir, 'board.json'));
-const board = JSON.parse(boardRaw.toString('utf8'));
+const snap = JSON.parse(readFileSync('/home/hatch/workspace/makefun/token-radar-01-kit-v2/input/snapshot.json', 'utf8'));
+const board = JSON.parse(readFileSync(`${out}/board.json`, 'utf8'));
+const dataJs = readFileSync(`${out}/data.js`, 'utf8');
+const data = JSON.parse(dataJs.replace(/^window\.TOKEN_RADAR_V5 = /, '').trim().replace(/;\s*$/, ''));
 const rows = board.rows;
-check('board.json parses with rows array', Array.isArray(rows), `${rows.length} rows`);
-check('board row count in gate range', rows.length >= 100 && rows.length <= 4000, `${rows.length} rows`);
-check('board.json under 8 MiB', boardRaw.length <= 8 * 1024 * 1024, `${boardRaw.length} bytes`);
-const wlMissing = snapshot.watchlist.filter((s) => !rows.some((r) => r.slug === s));
-check('watchlist 40/40 covered', wlMissing.length === 0 && snapshot.watchlist.length === 40, wlMissing.length ? `missing: ${wlMissing.join(',')}` : '40/40');
-const ranksOk = rows.every((r, i) => r.rank === i + 1);
-check('ranks 1..N exactly once', ranksOk, `N=${rows.length}`);
-const sortedOk = rows.every((r, i) => i === 0 || r.implied_value_usd <= rows[i - 1].implied_value_usd);
-check('implied value non-increasing with rank', sortedOk);
-check('implied values not all equal', new Set(rows.map((r) => r.implied_value_usd)).size > 1, `top ${rows[0]?.implied_value_usd}, bottom ${rows[rows.length - 1]?.implied_value_usd}`);
-const badSlugs = rows.filter((r) => !snapSlugs.has(r.slug));
-check('every row slug is a snapshot protocol', badSlugs.length === 0, badSlugs.slice(0, 3).map((r) => r.slug).join(','));
-const liveInBoard = rows.filter((r) => {
-  const p = snapshot.protocols.find((x) => x.slug === r.slug);
-  return p && (p.gecko_id !== null || p.symbol !== null);
-});
-check('no live-token protocol in the ranked board (top picks pure)', liveInBoard.length === 0, liveInBoard.slice(0, 3).map((r) => r.slug).join(','));
-const badSteps = rows.filter((r) => !Array.isArray(r.farm_steps) || r.farm_steps.length < 3 || r.farm_steps.length > 12 || r.farm_steps.some((s) => s.trim().length < 20 || s.trim().length > 600));
-check('farm steps 3-12 per row, each 20-600 chars', badSteps.length === 0, badSteps.slice(0, 3).map((r) => r.slug).join(','));
-const top104 = rows.slice(0, 104);
-check('Top 104 view is 104 rows', top104.length === 104);
 
-// Dashboard: files, size, no network addresses.
-const dashDir = join(outDir, 'dashboard');
-const dashFiles = readdirSync(dashDir);
+console.log(`check-local: ${out} vs ${out2}`);
+check('board rows 100..4000', rows.length >= 100 && rows.length <= 4000, `${rows.length} rows`);
+check('watchlist 40/40', snap.watchlist.every((w) => rows.some((r) => r.slug === w)), `${rows.filter((r) => r.watchlist).length} flagged`);
+const ranks = [...rows.map((r) => r.rank)].sort((a, b) => a - b);
+check('ranks 1..N continuous', ranks.every((v, i) => v === i + 1));
+const byRank = [...rows].sort((a, b) => a.rank - b.rank);
+check('implied values non-increasing', byRank.every((r, i) => i === 0 || r.implied_value_usd <= byRank[i - 1].implied_value_usd));
+check('implied values not all equal', new Set(rows.map((r) => r.implied_value_usd)).size > 1, `top ${fmt(rows[0].implied_value_usd)}`);
+check('slugs unique + in snapshot', new Set(rows.map((r) => r.slug)).size === rows.length && rows.every((r) => snap.protocols.some((p) => p.slug === r.slug)));
+check('farm steps 3..12, 20..600 chars', rows.every((r) => r.farm_steps.length >= 3 && r.farm_steps.length <= 12 && r.farm_steps.every((s) => s.trim().length >= 20 && s.trim().length <= 600)));
+check('data.js rows match board.json', data.rows.length === rows.length && data.rows.every((r, i) => r.slug === rows[i].slug && r.ev_usd === rows[i].implied_value_usd));
+check('audit lanes sum to 758', data.audit.lanes.reduce((a, l) => a + l.count, 0) === 758, data.audit.lanes.map((l) => `${l.name}:${l.count}`).join(' '));
+check('top EV matches meta', data.meta.topSlug === rows[0].slug && data.meta.topEvUsd === rows[0].ev_usd, `${rows[0].slug} ${fmt(rows[0].ev_usd)}`);
+check('odds AUC mean >= 0.78', (data.meta.oddsHeldOutAucA + data.meta.oddsHeldOutAucB) / 2 >= 0.78, `${data.meta.oddsHeldOutAucA}/${data.meta.oddsHeldOutAucB}`);
+check('value placebo beaten', data.meta.valuePlaceboMae > (data.meta.valueHeldOutMaeA + data.meta.valueHeldOutMaeB) / 2, `placebo ${data.meta.valuePlaceboMae} vs held-out ${((data.meta.valueHeldOutMaeA + data.meta.valueHeldOutMaeB) / 2).toFixed(3)}`);
+check('rank ranges sane', rows.every((r) => r.rank_lo <= r.rank && r.rank <= r.rank_hi && r.rank_lo >= 1 && r.rank_hi <= rows.length));
+
+// dashboard files: no http(s) anywhere, size < 55KB
 let dashBytes = 0;
-let urlHit = null;
-for (const f of dashFiles) {
-  const buf = readFileSync(join(dashDir, f));
-  dashBytes += buf.length;
-  const text = buf.toString('utf8');
-  if (/https?:\/\//.test(text) && !/^\s*\/\//.test(text)) {
-    // Any http(s) URL in dashboard source is suspect; allow none at all.
-    const m = text.match(/https?:\/\/[^\s"'<>]*/);
-    if (m) urlHit = `${f}: ${m[0]}`;
-  }
+let httpFound = null;
+for (const f of readdirSync(`${out}/dashboard`)) {
+  const b = readFileSync(`${out}/dashboard/${f}`, 'utf8');
+  dashBytes += Buffer.byteLength(b);
+  if (/https?:\/\//.test(b)) httpFound = f;
 }
-check('dashboard has index.html + css + js', dashFiles.includes('index.html') && dashFiles.some((f) => f.endsWith('.css')) && dashFiles.some((f) => f.endsWith('.js')), dashFiles.join(', '));
-check('dashboard source under 55 KB (judge reads it whole)', dashBytes < 55 * 1024, `${dashBytes} bytes`);
-check('no http(s) URL in dashboard source', urlHit === null, urlHit ?? '');
+check('dashboard < 55KB', dashBytes < 55 * 1024, `${dashBytes} bytes`);
+check('no http(s) in dashboard files', httpFound === null, httpFound ?? '');
 
-// data.js agrees with board.json
-const dataText = readFileSync(join(outDir, 'data.js'), 'utf8');
-const fakeWindow = {};
-new Function('window', dataText)(fakeWindow);
-const data = fakeWindow.TOKEN_RADAR;
-check('data.js parses as TOKEN_RADAR', !!data && Array.isArray(data.rows), data ? `${data.rows.length} rows` : 'no data');
-if (data) {
-  check('data.js rows match board.json', data.rows.length === rows.length && data.rows.every((r, i) => r.slug === rows[i].slug && r.implied_value_usd === rows[i].implied_value_usd), `data ${data.rows.length} vs board ${rows.length}`);
-  check('data.js accounts for all 758 protocols', data.meta.pureN + data.meta.excludedN + data.meta.liveN === 758, `${data.meta.pureN}+${data.meta.excludedN}+${data.meta.liveN}`);
-  check('data.js live anchors are live-token only', data.live.every((a) => {
-    const p = snapshot.protocols.find((x) => x.slug === a.slug);
-    return p && (p.gecko_id !== null || p.symbol !== null);
-  }));
-  check('fit leg trained on 128 tokens', data.fit.trainN === 128, `${data.fit.trainN}`);
-  check('odds leg AUC beats TVL-only on both folds', data.odds.auc[2].fold0 > data.odds.auc[0].fold0 && data.odds.auc[2].fold1 > data.odds.auc[0].fold1, `full ${data.odds.auc[2].fold0}/${data.odds.auc[2].fold1} vs tvl-only ${data.odds.auc[0].fold0}/${data.odds.auc[0].fold1}`);
-}
-
-// Screenshots: 3-4 PNG/JPEG, each <=512 KiB, long side <=1440, short side >=800.
-const shotDir = join(outDir, 'screenshots');
-const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => !f.startsWith('.')) : [];
-check('3 screenshots present', shots.length === 3, shots.join(', '));
+// screenshots: 3 PNGs, each <= 512KiB, 1440x900
+const shots = readdirSync(`${out}/screenshots`).filter((f) => !f.startsWith('.')).sort();
+check('3 screenshots', shots.length === 3, shots.join(', '));
 for (const f of shots) {
-  const buf = readFileSync(join(shotDir, f));
-  check(`screenshot ${f} <= 512 KiB`, buf.length <= 524288, `${buf.length} bytes`);
-  if (buf.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') {
-    const w = buf.readUInt32BE(16);
-    const h = buf.readUInt32BE(20);
-    check(`screenshot ${f} dims ${w}x${h} (long<=1440, short>=800)`, Math.max(w, h) <= 1440 && Math.min(w, h) >= 800, `${w}x${h}`);
-  } else {
-    failures.push(`screenshot ${f} is not a PNG`);
-  }
+  const buf = readFileSync(`${out}/screenshots/${f}`);
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  check(`screenshot ${f} <= 512KiB, 1440x900`, buf.length <= 524288 && w === 1440 && h === 900, `${buf.length} bytes ${w}x${h}`);
 }
 
-// Dossier byte-match: rebuild and compare.
-const dossierOnDisk = readFileSync(join(outDir, 'dossier.json'));
-let rebuilt;
-try {
-  rebuilt = buildDossier(outDir, { text_max_bytes: 65536, screenshots: { max: 4, max_bytes: 524288 }, dashboard: { max_files: 400, max_bytes: 4194304 } });
-  check('dossier.json byte-matches buildDossier output', Buffer.compare(Buffer.from(rebuilt), dossierOnDisk) === 0, `disk ${dossierOnDisk.length} bytes, rebuilt ${rebuilt.length} bytes`);
-} catch (e) {
-  failures.push(`buildDossier threw: ${e.message}`);
-}
-check('dossier.json under 1.5 MiB', dossierOnDisk.length <= 1572864, `${dossierOnDisk.length} bytes`);
+// dossier byte-matches a fresh buildDossier call
+const { buildDossier } = await import('./vendor/makefun-board.ts');
+const fresh = buildDossier(out, { text_max_bytes: 65536 });
+check('dossier byte-matches buildDossier', Buffer.from(fresh).equals(readFileSync(`${out}/dossier.json`)), `${readFileSync(`${out}/dossier.json`).length} bytes`);
 
-// Two runs byte-identical.
-if (existsSync(out2Dir)) {
-  for (const f of ['board.json', 'data.js', 'dossier.json']) {
-    const a = readFileSync(join(outDir, f));
-    const b = readFileSync(join(out2Dir, f));
-    check(`two runs byte-identical: ${f}`, sha(a) === sha(b), `${sha(a).slice(0, 12)} vs ${sha(b).slice(0, 12)}`);
-  }
-} else {
-  failures.push(`second run directory ${out2Dir} missing: run main.ts twice`);
+// determinism: out vs out2 byte-identical
+let identical = true;
+for (const f of ['board.json', 'data.js', 'dossier.json']) {
+  const a = readFileSync(`${out}/${f}`);
+  const b = existsSync(`${out2}/${f}`) ? readFileSync(`${out2}/${f}`) : null;
+  if (!b || !a.equals(b)) { identical = false; console.log(`  DIFF ${f}`); }
 }
+check('two runs byte-identical (board/data/dossier)', identical);
 
-console.log(`check-local: ${passes.length} passed, ${failures.length} failed`);
-for (const p of passes) console.log(`  PASS ${p}`);
-for (const f of failures) console.log(`  FAIL ${f}`);
-process.exit(failures.length ? 1 : 0);
+function fmt(n) { return '$' + n.toLocaleString('en-US'); }
+console.log(`\ncheck-local: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

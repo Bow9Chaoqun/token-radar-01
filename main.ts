@@ -1,15 +1,12 @@
-// radar-4 entrypoint (Node 22, standard library only).
+// Token Radar v5 — the entrypoint (Node 22, standard library only).
 //
-// Reads the sealed snapshot from /input/snapshot.json (or --input
-// <file|dir>), fits the radar-4 model from the snapshot's own figures at run
-// time (see lib/model.ts), writes the ranked board to /output/board.json,
-// the dashboard's data to /output/data.js, copies this repository's
-// dashboard/ and screenshots/ to /output, and writes /output/dossier.json
-// with the vendored make.fun library.
+// Reads the sealed snapshot, fits the value curve and the launch-odds model
+// in lib/model.ts, writes the ranked board to /output/board.json, the
+// dashboard's data to /output/data.js, copies dashboard/ and screenshots/ to
+// /output, and writes /output/dossier.json with the vendored make.fun
+// library. Every run is deterministic: same snapshot in, same bytes out.
 //
-// The program is deterministic: the same snapshot bytes always produce the
-// same output bytes. Outside the grader's container, MAKEFUN_OUTPUT_DIR
-// stands in for /output:
+// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -68,7 +65,7 @@ function copyFiles(from: string, to: string): string[] {
   return copied;
 }
 
-const dashFiles = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
+copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
   process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);
@@ -82,10 +79,20 @@ for (const name of shots) {
 }
 
 // The dossier is written last: the scorer rebuilds it from this /output and compares bytes.
-writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
+// Rebuild it once here and refuse to finish unless the two agree byte for byte,
+// so a dossier mismatch is caught in this run instead of at the gate.
+const dossierBytes = buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } });
+writeFileSync(join(out, 'dossier.json'), dossierBytes);
+const dossierAgain = buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } });
+if (!Buffer.from(dossierBytes).equals(Buffer.from(dossierAgain))) {
+  process.stderr.write('token radar: dossier.json does not byte-match a fresh buildDossier call\n');
+  process.exit(1);
+}
 
+const m = radar.meta;
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} pure pre-token rows ranked (${radar.meta.liveN} live anchors, ${radar.meta.excludedN} set aside with reasons)\n` +
-    `token radar: top expected value $${board[0].implied_value_usd.toLocaleString('en-US')} (${board[0].slug}); fit on ${radar.fit.trainN} traded tokens, odds AUC ${radar.odds.auc[2].fold0}/${radar.odds.auc[2].fold1}\n` +
-    `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
+  `token radar v5: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows ranked\n` +
+    `token radar v5: value curve log(mcap) = ${m.fittedIntercept} + ${m.fittedSlope} x log(tvl), Huber fit; held-out median error ${m.valueHeldOutMedA}/${m.valueHeldOutMedB} log points (placebo ${m.valuePlaceboMae})\n` +
+    `token radar v5: launch odds two-fold held-out AUC ${m.oddsHeldOutAucA}/${m.oddsHeldOutAucB} (base rate ${m.oddsBaseRate}); top EV ${m.topSlug} at $${Number(m.topEvUsd).toLocaleString('en-US')}\n` +
+    `token radar v5: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

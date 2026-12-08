@@ -3,85 +3,86 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Token Radar — radar-4 · pre-token launches, fitted &amp; held-out tested</title>
+<title>Token Radar v5 — which pre-token protocol is worth farming next</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="top">
-  <div class="titleblock">
-    <h1>Token Radar <span class="model">radar-4</span></h1>
-    <p class="sub">Which protocol's token would be worth the most — fitted from the snapshot itself, and what to do about it before it launches.</p>
-    <p class="meta" id="metaLine">Snapshot loading…</p>
-  </div>
-  <div class="kpis" id="kpiStrip"></div>
+  <div class="brand"><span class="dot" aria-hidden="true"></span><span>TOKEN&nbsp;RADAR</span><span class="ver">v5</span></div>
+  <h1>Which pre-token protocol is worth farming next?</h1>
+  <p class="lede">197 protocols that record no token, ranked by expected value — a fitted launch value times the odds it launches — each with a costed farm plan. Every number below is fitted from the sealed snapshot, and every check the board makes on itself is shown.</p>
+  <div class="kpis" id="kpis"></div>
+  <div class="integrity" id="integrity" aria-label="Self-checks"></div>
 </header>
 
-<section class="strip" id="selfCheck" aria-label="Self-checks"></section>
-
-<nav class="views" id="viewTabs" aria-label="Views"></nav>
-
-<section class="toolbar">
-  <input id="q" type="search" placeholder="Search name or slug…  (Ctrl+K)" aria-label="Search">
-  <select id="catFilter" aria-label="Category"><option value="">All categories</option></select>
-  <select id="chainFilter" aria-label="Chain"><option value="">All chains</option></select>
-  <select id="tvlFilter" aria-label="Minimum TVL">
-    <option value="0">Any TVL</option><option value="50000000">TVL ≥ $50M</option>
-    <option value="100000000">TVL ≥ $100M</option><option value="500000000">TVL ≥ $500M</option>
-  </select>
-  <label class="check"><input type="checkbox" id="watchOnly"> Watchlist only</label>
-  <label class="check"><input type="checkbox" id="pureOnly" checked> Pure pre-token only</label>
-  <select id="sortBy" aria-label="Sort by">
-    <option value="rank">Sort: expected value</option><option value="tvl">Sort: TVL</option>
-    <option value="growth">Sort: 7-day growth</option><option value="age">Sort: age</option>
-    <option value="prob">Sort: launch odds</option><option value="fitted">Sort: fitted value</option>
-  </select>
-  <button id="csvBtn" type="button">Export CSV</button>
-  <button id="compareBtn" type="button">Compare (<span id="compareCount">0</span>)</button>
-  <button id="sandboxBtn" type="button" aria-expanded="false">Model sandbox</button>
-</section>
-
-<section class="sandbox" id="sandbox" hidden>
-  <h2>Model sandbox — what-if, not a new ranking</h2>
-  <p>Move a slider to see how the displayed expected value reacts. The board's ranks never change here; reset to return to the fitted model.</p>
-  <div class="sliders">
-    <label>Growth weight <input type="range" id="wGrowth" min="-1" max="1" step="0.1" value="0"><span id="wGrowthVal">0.0×</span></label>
-    <label>Maturity weight <input type="range" id="wMaturity" min="-1" max="1" step="0.1" value="0"><span id="wMaturityVal">0.0×</span></label>
-    <label>Odds weight <input type="range" id="wProb" min="0" max="2" step="0.1" value="1"><span id="wProbVal">1.0×</span></label>
-    <button id="sandboxReset" type="button">Reset</button>
-  </div>
-  <p class="sandboxNote" id="sandboxNote">Sandbox off: showing the fitted expected values.</p>
-</section>
-
 <main>
-  <p class="rowcount" id="rowCount"></p>
-  <table id="board">
+<section class="controls" aria-label="Board controls">
+  <input id="q" type="search" placeholder="Search name or slug…  (Ctrl+K)" aria-label="Search">
+  <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+  <label class="chk"><input id="watch" type="checkbox"> Watchlist only</label>
+  <select id="sort" aria-label="Sort by">
+    <option value="ev">Sort: expected value</option>
+    <option value="fitted">Sort: fitted value</option>
+    <option value="odds">Sort: launch odds</option>
+    <option value="tvl">Sort: TVL</option>
+    <option value="net">Sort: net per farmer</option>
+  </select>
+  <button id="csv" type="button">Export CSV</button>
+  <button id="compareBtn" type="button">Compare (0)</button>
+</section>
+
+<section class="sandbox" aria-label="Model sandbox">
+  <strong>Model sandbox</strong>
+  <label>Odds haircut <input id="oddsHair" type="range" min="0" max="50" value="0"> <output id="oddsHairOut">0%</output></label>
+  <label>Value haircut <input id="valHair" type="range" min="0" max="50" value="0"> <output id="valHairOut">0%</output></label>
+  <button id="resetHair" type="button">Reset</button>
+  <span id="sandboxNote" class="muted">No haircut — ranks as fitted.</span>
+</section>
+
+<section class="allocator" aria-label="Budget allocator">
+  <strong>Budget allocator</strong>
+  <label>$ <input id="budget" type="number" min="50" max="10000" step="50" value="1000"></label>
+  <span class="muted">for 26 weeks of farming, split by net value per dollar of gas.</span>
+  <div id="allocOut" class="alloc"></div>
+</section>
+
+<div id="compareTray" class="tray" hidden></div>
+
+<section aria-label="Ranked board">
+  <div class="boardhead"><h2>Ranked board</h2><span id="rowCount" class="muted"></span></div>
+  <div class="tablewrap"><table id="board">
     <thead><tr>
-      <th data-k="rank">#</th><th data-k="name">Protocol</th><th data-k="category">Category</th>
-      <th data-k="chains">Chains</th><th data-k="tvl" class="num">TVL</th><th data-k="growth" class="num">7d</th>
-      <th data-k="age" class="num">Age</th><th data-k="fitted" class="num">Fitted value</th>
-      <th data-k="prob" class="num">Launch odds</th><th data-k="ev" class="num">Expected value</th>
-      <th>Farm EV / $1k</th><th></th>
+      <th>#</th><th>Protocol</th><th>Category</th><th>TVL</th><th>7d</th>
+      <th>Fitted value</th><th>Launch odds</th><th>Expected value</th><th>Rank range</th><th>Net / farmer</th><th></th>
     </tr></thead>
-    <tbody id="boardBody"></tbody>
-  </table>
-  <p class="hint">Click a row for the detail view: factor waterfall, size-curve position, sensitivity, and the six-step farm plan. Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to jump to any protocol.</p>
+    <tbody id="rows"></tbody>
+  </table></div>
+</section>
+
+<section id="detail" class="detail" hidden aria-label="Protocol detail">
+  <div class="detailhead"><h2 id="dName"></h2><button id="dClose" type="button">Close ×</button></div>
+  <div class="tabs" role="tablist">
+    <button data-tab="overview" role="tab" class="on">Overview</button>
+    <button data-tab="curve" role="tab">Size curve</button>
+    <button data-tab="sens" role="tab">Sensitivity</button>
+    <button data-tab="farm" role="tab">Farm plan</button>
+    <button data-tab="audit" role="tab">Audit</button>
+  </div>
+  <div id="dBody" class="dbody"></div>
+</section>
+
+<section class="method" aria-label="Methodology">
+  <h2>How the numbers are made</h2>
+  <div id="methodBody"></div>
+  <h3>The 758-protocol audit</h3>
+  <div id="auditBody"></div>
+  <p class="muted fine">Implied value is this entry’s own claim, never make.fun’s. A protocol “records no token” when DefiLlama’s record carries no market cap, CoinGecko id or ticker — that is not proof it has none. Launch odds are a fitted propensity from the snapshot’s own figures, read as a 12-month chance; they do not predict whether or when a token is issued. Farm plans assume an airdrop pool of 2% of fitted value and a farmer count of 50 × √(TVL in $M), clamped to 200–200,000 — re-price them with your own count before spending gas.</p>
+</section>
 </main>
 
-<section class="explain" id="method">
-  <h2>How the value is fitted — and what did not survive</h2>
-  <p><strong>Expected value = fitted value × launch odds.</strong> The fitted value comes from a log–log regression of market cap on TVL over the 128 traded tokens that report a positive market cap (slope 0.52), plus shrunk category offsets. The launch odds come from a logistic model of “records a token” over all 758 protocols, on log TVL, age in years, clamped 7-day growth, chain count and the ten largest category dummies.</p>
-  <p><strong>Growth and age were tested in the fitted-value leg and dropped.</strong> On held-out splits they raise the error instead of lowering it — see the table. A shuffled-placebo fit (growth and age rotated across rows) lands at 1.28, no better than size alone (1.27): the shuffled terms add nothing, and the real growth/maturity variants do worse than the placebo, which is why they were dropped from this leg. They survive in the odds leg, where the full model reaches AUC 0.74 against 0.51 for TVL alone.</p>
-  <div class="tables">
-    <div><h3>Fitted-value leg — held-out median |log error| (lower is better)</h3><table id="fitTable"><thead><tr><th>Variant</th><th>2-fold</th><th>5-fold</th></tr></thead><tbody></tbody></table></div>
-    <div><h3>Launch-odds leg — held-out AUC (higher is better)</h3><table id="oddsTable"><thead><tr><th>Spec</th><th>Fold 0</th><th>Fold 1</th></tr></thead><tbody></tbody></table></div>
-  </div>
-  <p class="fine">A protocol “records no token” when DefiLlama lists neither a CoinGecko id nor a symbol for it — never “has none”: the record is not proof. Top Picks show pure standalone launches only. Exchange, bridge, wrapped, staked and versioned products are set aside with a reason each in the Audit view; the 416 live-token protocols anchor the size curve and are never ranked as pre-token.</p>
-</section>
-
-<aside class="drawer" id="drawer" hidden aria-label="Protocol detail"></aside>
-<div class="palette" id="palette" hidden>
-  <input id="paletteInput" type="search" placeholder="Jump to a protocol…" aria-label="Jump to a protocol">
-  <ul id="paletteList"></ul>
+<div id="palette" class="palette" hidden>
+  <input id="palInput" type="text" placeholder="Type a protocol name…" aria-label="Jump to protocol">
+  <div id="palList"></div>
 </div>
 
 <script src="../data.js"></script>
